@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "110067936248",
+    "project_id": "gasopay-a3a86",
+    "storage_bucket": "gasopay-a3a86.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:110067936248:android:61b2dc102c1457bed2840d",
+        "android_client_info": {
+          "package_name": "com.example.gaso_pay"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCKEVrT746pKdZUesj3ybOvAD1Hdo2rIds"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
