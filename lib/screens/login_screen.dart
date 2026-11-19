@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import 'register_screen.dart';
+
 
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
@@ -175,19 +177,29 @@ Row(
                 const SizedBox(height: 25),
 
                 // REGISTRO
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text('¿No tienes una cuenta?'),
 
-                    TextButton(
-                      onPressed: () {},
-                      child: const Text('Regístrate'),
-                    ),
-                  ],
-                ),
+Row(
+  mainAxisAlignment: MainAxisAlignment.center,
+  children: [
+    const Text('¿No tienes una cuenta?'),
 
-                const SizedBox(height: 40),
+    TextButton(
+      onPressed: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const RegisterScreen(),
+          ),
+        );
+      },
+      child: const Text('Regístrate'),
+    ),
+  ],
+),
+
+const SizedBox(height: 40),
+
+                
 
                 // PIE DE PANTALLA
                 const Center(
