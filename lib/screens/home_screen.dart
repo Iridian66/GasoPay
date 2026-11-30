@@ -1,675 +1,363 @@
-
-import 'dart:math' as math;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'recharge_screen.dart';
+import 'movements_screen.dart';
+import 'payment_screen.dart';
 
-class HomeScreen extends StatefulWidget {
+
+
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
-
-  // Colores de GasoPay
-  static const Color background = Color(0xFF101820);
-  static const Color panel = Color(0xFF1D2933);
-  static const Color mexicanGreen = Color(0xFF006847);
-  static const Color brightGreen = Color(0xFF23A879);
-  static const Color gold = Color(0xFFD6B36A);
-  static const Color lightText = Color(0xFFE7EDF1);
-  static const Color secondaryText = Color(0xFF9EADB7);
-
-  // Control de la animación de la tarjeta
-  late AnimationController _cardController;
-  late Animation<double> _cardAnimation;
-  late Animation<double> _holderAnimation;
-
-  // Pestaña seleccionada
-  int _selectedIndex = 0;
+  static const bg = Color(0xFF050D0D);
+  static const panel = Color(0xFF111B20);
+  static const green = Color(0xFF70F34B);
+  static const muted = Color(0xFFA8B5BD);
 
   @override
-  void initState() {
-    super.initState();
-
-    _cardController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    );
-
-    _cardAnimation = CurvedAnimation(
-      parent: _cardController,
-      curve: Curves.easeInOut,
-    );
-
-    _holderAnimation = CurvedAnimation(
-      parent: _cardController,
-      curve: const Interval(
-        0.65,
-        1.0,
-        curve: Curves.easeOutBack,
-      ),
-    );
-
-    // Reproduce la presentación de la tarjeta al abrir esta pantalla.
-    _cardController.forward();
-  }
-
-  @override
-  void dispose() {
-    _cardController.dispose();
-    super.dispose();
-  }
-
-  // Mensaje temporal para las pantallas que conectaremos después.
-  void _showComingSoon(String section) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$section estará disponible próximamente.'),
-        backgroundColor: panel,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  // Abre la sección correspondiente de la navegación.
-  void _onNavigationTap(int index) {
-    setState(() {
-      _selectedIndex = index;
-    });
-
-    switch (index) {
-      case 0:
-        // Inicio: permanece en Home.
-        break;
-      case 1:
-        _showComingSoon('Pagar');
-        break;
-      case 2:
-        _showComingSoon('Historial de saldo');
-        break;
-      case 3:
-        _showComingSoon('Avisos');
-        break;
-      case 4:
-        _showComingSoon('Ayuda');
-        break;
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const _HomeBody(balance: 0, movements: [], loading: false,
+          error: 'Inicia sesión para consultar tu cuenta.');
     }
-  }
 
-  // Tarjeta digital animada.
-  Widget _buildDigitalCard() {
-    return AnimatedBuilder(
-      animation: _cardAnimation,
-      builder: (context, child) {
-        final angle = _cardAnimation.value * math.pi * 2;
+    final userRef = FirebaseFirestore.instance.collection('users').doc(user.uid);
+    final movementsRef = userRef.collection('movements')
+        .orderBy('createdAt', descending: true).limit(5);
 
-        final showBack = angle > math.pi / 2 &&
-            angle < math.pi * 1.5;
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: userRef.snapshots(),
+      builder: (context, userSnap) {
+        final data = userSnap.data?.data() ?? {};
+        final wallet = data['wallet'] is Map
+            ? Map<String, dynamic>.from(data['wallet'])
+            : <String, dynamic>{};
+        final balance = (wallet['balance'] as num?) ?? (data['balance'] as num?) ?? 0;
 
-        return SizedBox(
-          height: 220,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Tarjetero que aparece debajo de la tarjeta.
-              Positioned(
-                bottom: 0,
-                left: 10,
-                right: 10,
-                child: Transform.translate(
-                  offset: Offset(
-                    0,
-                    45 * (1 - _holderAnimation.value),
-                  ),
-                  child: Container(
-                    height: 100,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF174C3A),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: const Color(0xFF267254),
-                      ),
-                    ),
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 13),
-                        child: Container(
-                          width: 55,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0D3E2C),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // Tarjeta que gira.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: Transform(
-                  alignment: Alignment.center,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 0.001)
-                    ..rotateY(angle),
-                  child: showBack
-                      ? _buildCardBack()
-                      : _buildCardFront(),
-                ),
-              ),
-            ],
-          ),
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: movementsRef.snapshots(),
+          builder: (context, moveSnap) {
+            final movements = (moveSnap.data?.docs ?? [])
+                .map((d) => _Movement.fromMap(d.id, d.data())).toList();
+            return _HomeBody(
+              balance: balance,
+              movements: movements,
+              loading: userSnap.connectionState == ConnectionState.waiting ||
+                  moveSnap.connectionState == ConnectionState.waiting,
+              error: userSnap.hasError || moveSnap.hasError
+                  ? 'No pudimos cargar tus datos. Intenta nuevamente.' : null,
+            );
+          },
         );
       },
     );
   }
+}
 
-  // Frente de la tarjeta.
-  Widget _buildCardFront() {
-    return Container(
-      height: 190,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: mexicanGreen,
-        borderRadius: BorderRadius.circular(17),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF08764F),
-            Color(0xFF006847),
-            Color(0xFF004C37),
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 18,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Icon(
-                Icons.contactless,
-                color: Colors.white,
-                size: 28,
-              ),
-            ],
-          ),
+class _HomeBody extends StatelessWidget {
+  const _HomeBody({required this.balance, required this.movements,
+    required this.loading, this.error});
+  final num balance;
+  final List<_Movement> movements;
+  final bool loading;
+  final String? error;
 
-          const SizedBox(height: 15),
-
-          // Chip de la tarjeta.
-          Container(
-            width: 49,
-            height: 37,
-            decoration: BoxDecoration(
-              color: gold,
-              borderRadius: BorderRadius.circular(7),
-              border: Border.all(
-                color: const Color(0xFFB99A56),
-              ),
-            ),
-            child: const Icon(
-              Icons.memory,
-              color: Color(0xFF69552B),
-              size: 28,
-            ),
-          ),
-
-          const Spacer(),
-
-          const Text(
-            '••••  ••••  ••••  4821',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 19,
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          const Text(
-            'VÁLIDA HASTA 12/30',
-            style: TextStyle(
-              color: Color(0xFFDCEBE2),
-              fontSize: 10,
-              letterSpacing: 1.4,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Reverso de la tarjeta.
-  Widget _buildCardBack() {
-    return Transform(
-      alignment: Alignment.center,
-      transform: Matrix4.rotationY(math.pi),
-      child: Container(
-        height: 190,
-        decoration: BoxDecoration(
-          color: const Color(0xFF07563D),
-          borderRadius: BorderRadius.circular(17),
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 25),
-            Container(
-              height: 40,
-              color: const Color(0xFF172D25),
-            ),
-            const Spacer(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Container(
-                    width: 85,
-                    height: 28,
-                    color: const Color(0xFFE5E5E5),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Tarjeta de saldo disponible.
-  Widget _buildBalance() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'SALDO DISPONIBLE',
-            style: TextStyle(
-              color: secondaryText,
-              fontSize: 12,
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-
-          const SizedBox(height: 9),
-
-          const Text(
-            '\$0.00',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 30,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 4),
-
-          const Text(
-            'MXN',
-            style: TextStyle(
-              color: secondaryText,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Últimos movimientos.
-  Widget _buildRecentMovements() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: const Row(
-        children: [
-          Icon(
-            Icons.receipt_long_outlined,
-            color: secondaryText,
-            size: 28,
-          ),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Sin movimientos todavía',
-                  style: TextStyle(
-                    color: lightText,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Tus recargas y pagos aparecerán aquí.',
-                  style: TextStyle(
-                    color: secondaryText,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Menú lateral.
-  Widget _buildDrawer() {
-    return Drawer(
-      backgroundColor: panel,
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 27,
-                    backgroundColor: mexicanGreen,
-                    child: const Text(
-                      'IM',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 13),
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Mi cuenta',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        'Cuenta GasoPay',
-                        style: TextStyle(
-                          color: secondaryText,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            const Divider(color: Color(0xFF394752)),
-
-            _drawerItem(
-              Icons.person_outline,
-              'Mi perfil',
-            ),
-
-            _drawerItem(
-              Icons.security,
-              'Seguridad',
-            ),
-
-            _drawerItem(
-              Icons.help_outline,
-              'Ayuda',
-            ),
-
-            const Spacer(),
-
-            _drawerItem(
-              Icons.logout,
-              'Cerrar sesión',
-              isLogout: true,
-            ),
-
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _drawerItem(
-    IconData icon,
-    String title, {
-    bool isLogout = false,
-  }) {
-    return ListTile(
-      leading: Icon(
-        icon,
-        color: isLogout ? Colors.redAccent : lightText,
-      ),
-      title: Text(
-        title,
-        style: TextStyle(
-          color: isLogout ? Colors.redAccent : lightText,
-        ),
-      ),
-      onTap: () {
-        Navigator.pop(context);
-        _showComingSoon(title);
-      },
-    );
-  }
-
-  // Barra de navegación inferior.
-  Widget _buildBottomNavigation() {
-    const icons = [
-      Icons.home_outlined,
-      Icons.contactless,
-      Icons.account_balance_wallet_outlined,
-      Icons.notifications_none,
-      Icons.help_outline,
-    ];
-
-    const labels = [
-      'Inicio',
-      'Pagar',
-      'Saldo',
-      'Avisos',
-      'Ayuda',
-    ];
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF1D2933),
-        border: Border(
-          top: BorderSide(
-            color: Color(0xFF33414B),
-          ),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 5,
-            vertical: 8,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List.generate(
-              icons.length,
-              (index) {
-                final selected = _selectedIndex == index;
-
-                return Expanded(
-                  child: InkWell(
-                    onTap: () => _onNavigationTap(index),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 5,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            icons[index],
-                            color: selected
-                                ? brightGreen
-                                : lightText,
-                            size: 25,
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            labels[index],
-                            style: TextStyle(
-                              color: selected
-                                  ? brightGreen
-                                  : lightText,
-                              fontSize: 10,
-                              fontWeight: selected
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
+  String _format(num n) {
+    final p = n.toStringAsFixed(2).split('.');
+    final whole = p[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'),
+        (_) => ',');
+    return '\$$whole.${p[1]}';
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: background,
-
-      drawer: _buildDrawer(),
-
-      appBar: AppBar(
-        backgroundColor: background,
-        elevation: 0,
-        iconTheme: const IconThemeData(
-          color: lightText,
-        ),
-        title: const Text(
-          'GASOPAY',
-          style: TextStyle(
-            color: lightText,
-            fontWeight: FontWeight.bold,
-            fontSize: 20,
-            letterSpacing: 1,
+      backgroundColor: HomeScreen.bg,
+      body: SafeArea(
+        child: Column(children: [
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              children: [
+                Row(children: [
+                  IconButton(
+                    onPressed: () => showModalBottomSheet(
+                      context: context,
+                      backgroundColor: HomeScreen.panel,
+                      builder: (_) => SafeArea(child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ListTile(leading: const Icon(Icons.person_outline,
+                              color: HomeScreen.green),
+                            title: const Text('Mi perfil',
+                              style: TextStyle(color: Colors.white)),
+                            onTap: () => Navigator.pop(context)),
+                          ListTile(leading: const Icon(Icons.security_outlined,
+                              color: HomeScreen.green),
+                            title: const Text('Seguridad',
+                              style: TextStyle(color: Colors.white)),
+                            onTap: () => Navigator.pop(context)),
+                        ],
+                      )),
+                    ),
+                    icon: const Icon(Icons.menu, color: Colors.white, size: 30)),
+                  const SizedBox(width: 10),
+                  RichText(text: const TextSpan(
+                    style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800),
+                    children: [
+                      TextSpan(text: 'GASO', style: TextStyle(color: Colors.white)),
+                      TextSpan(text: 'PAY', style: TextStyle(color: HomeScreen.green)),
+                    ],
+                  )),
+                ]),
+                const SizedBox(height: 28),
+                const Text('Tu tarjeta digital', style: TextStyle(
+                  color: Colors.white, fontSize: 25, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 20),
+                _wallet(context, _format(balance)),
+                const SizedBox(height: 34),
+                const Text('Últimos movimientos', style: TextStyle(
+                  color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 15),
+                if (error != null)
+                  _empty(Icons.cloud_off_outlined, 'No se pudieron cargar los datos', error!)
+                else if (loading && movements.isEmpty)
+                  const Center(child: Padding(padding: EdgeInsets.all(24),
+                    child: CircularProgressIndicator(color: HomeScreen.green)))
+                else if (movements.isEmpty)
+                  _empty(Icons.local_gas_station_outlined,
+                    'Sin movimientos todavía',
+                    'Tus recargas y pagos aparecerán aquí.')
+                else ...[
+                  ...movements.take(5).map(_movementTile),
+                  const SizedBox(height: 8),
+                  Align(alignment: Alignment.center,
+                    child: TextButton(
+                      onPressed: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const MovementsScreen())),
+                      child: const Text('Ver todos',
+                        style: TextStyle(color: HomeScreen.green,
+                          fontWeight: FontWeight.w700)),
+                    )),
+                ],
+              ],
+            ),
           ),
-        ),
+          _bottomNav(context),
+        ]),
       ),
-
-      body: SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 25),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Tu tarjeta digital',
-              style: TextStyle(
-                color: lightText,
-                fontSize: 21,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            _buildDigitalCard(),
-
-            const SizedBox(height: 30),
-
-            _buildBalance(),
-
-            const SizedBox(height: 20),
-
-            // Botón de recarga.
-            SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  _showComingSoon('Recargar saldo');
-                },
-                icon: const Icon(Icons.add_circle_outline),
-                label: const Text(
-                  'RECARGAR SALDO',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: mexicanGreen,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 30),
-
-            const Text(
-              'Últimos movimientos',
-              style: TextStyle(
-                color: lightText,
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            _buildRecentMovements(),
-          ],
-        ),
-      ),
-
-      bottomNavigationBar: _buildBottomNavigation(),
     );
   }
+
+  Widget _wallet(BuildContext context, String balance) {
+    return SizedBox(height: 315, child: Stack(clipBehavior: Clip.none, children: [
+      Positioned(left: 18, right: 18, top: 0, height: 178,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color(0xFF00A85A), Color(0xFF006847), Color(0xFF004B39)]),
+            border: Border.all(color: const Color(0xFF13D98A), width: 1.3),
+            boxShadow: [BoxShadow(color: Color(0x3300C878),
+              blurRadius: 20, spreadRadius: 1)],
+          ),
+          child: Stack(children: [
+            Positioned(left: 24, top: 55, child: Container(
+              width: 43, height: 34,
+              decoration: BoxDecoration(color: const Color(0xFFE5BD58),
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(color: const Color(0xFFFFD978))),
+              child: const Icon(Icons.memory, color: Color(0xFF80621F), size: 24))),
+            const Positioned(right: 23, top: 27,
+              child: Icon(Icons.contactless, color: Colors.white, size: 37)),
+          ]),
+        )),
+      Positioned(left: 0, right: 0, top: 137, bottom: 0,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(25, 30, 24, 20),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(30),
+            gradient: const LinearGradient(begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF172126), Color(0xFF080F12)]),
+            border: Border.all(color: const Color(0xFF26343B), width: 1.5),
+            boxShadow: [BoxShadow(color: Colors.black45,
+              blurRadius: 22, offset: Offset(0, 12)),
+              BoxShadow(color: Color(0x2200D477), blurRadius: 20)],
+          ),
+          child: Row(children: [
+            Expanded(child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Saldo disponible', style: TextStyle(
+                  color: HomeScreen.muted, fontSize: 17)),
+                const SizedBox(height: 5),
+                Text(balance, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 39,
+                    fontWeight: FontWeight.w800, letterSpacing: -1.2)),
+                const SizedBox(height: 2),
+                const Text('MXN', style: TextStyle(
+                  color: HomeScreen.muted, fontSize: 17)),
+              ],
+            )),
+            const SizedBox(width: 8),
+            Material(color: HomeScreen.green, shape: const CircleBorder(),
+              child: InkWell(customBorder: const CircleBorder(),
+                onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const RechargeScreen())),
+                child: const SizedBox(width: 76, height: 76,
+                  child: Icon(Icons.add, color: Color(0xFF07110B), size: 43)))),
+          ]),
+        )),
+    ]));
+  }
+
+  Widget _empty(IconData icon, String title, String subtitle) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 22),
+    decoration: BoxDecoration(color: HomeScreen.panel,
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: const Color(0xFF26343B))),
+    child: Row(children: [
+      Icon(icon, color: HomeScreen.muted, size: 43),
+      const SizedBox(width: 22),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(color: Colors.white,
+            fontWeight: FontWeight.w700, fontSize: 16)),
+          const SizedBox(height: 5),
+          Text(subtitle, style: const TextStyle(
+            color: HomeScreen.muted, fontSize: 13)),
+        ])),
+    ]),
+  );
+
+  Widget _movementTile(_Movement m) {
+    final recharge = m.type.toLowerCase() == 'recharge' ||
+        m.type.toLowerCase() == 'recarga';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      decoration: BoxDecoration(color: HomeScreen.panel,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF26343B))),
+      child: Row(children: [
+        Icon(recharge ? Icons.add_circle_outline :
+          Icons.local_gas_station_outlined,
+          color: recharge ? HomeScreen.green : HomeScreen.muted, size: 27),
+        const SizedBox(width: 13),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(m.description, style: const TextStyle(color: Colors.white,
+              fontWeight: FontWeight.w600)),
+            const SizedBox(height: 3),
+            Text(m.paymentMethod, style: const TextStyle(
+              color: HomeScreen.muted, fontSize: 12)),
+          ])),
+        Text('${recharge ? '+' : '-'}${_format(m.amount)}',
+          style: TextStyle(color: recharge ? HomeScreen.green : Colors.white,
+            fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
+
+  Widget _bottomNav(BuildContext context) {
+    const items = [
+      [Icons.home_rounded, 'Inicio'],
+      [Icons.contactless, 'Pagar'],
+      [Icons.account_balance_wallet_outlined, 'Saldo'],
+      [Icons.notifications_none_rounded, 'Avisos'],
+      [Icons.help_outline_rounded, 'Ayuda'],
+    ];
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(color: const Color(0xFF10191E),
+        borderRadius: BorderRadius.circular(35),
+        border: Border.all(color: const Color(0xFF26343B), width: 1.2)),
+      child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: List.generate(items.length, (i) {
+          final selected = i == 0;
+          return InkWell(
+            onTap: () {
+  if (i == 0) return;
+
+  if (i == 1) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const PaymentScreen(),
+      ),
+    );
+    return;
+  }
+
+  if (i == 2) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const MovementsScreen(),
+      ),
+    );
+    return;
+  }
+
+  final label = items[i][1] as String;
+
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => _SectionPlaceholder(title: label),
+    ),
+  );
+},
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(items[i][0] as IconData,
+                  color: selected ? HomeScreen.green : Colors.white, size: 27),
+                const SizedBox(height: 5),
+                Text(items[i][1] as String, style: TextStyle(
+                  color: selected ? HomeScreen.green : Colors.white,
+                  fontSize: 11, fontWeight: selected
+                    ? FontWeight.w700 : FontWeight.w500)),
+              ]),
+            ),
+          );
+        })),
+    );
+  }
+}
+
+class _Movement {
+  const _Movement({required this.id, required this.type, required this.amount,
+    required this.description, required this.paymentMethod});
+  final String id;
+  final String type;
+  final num amount;
+  final String description;
+  final String paymentMethod;
+
+  factory _Movement.fromMap(String id, Map<String, dynamic> map) => _Movement(
+    id: id,
+    type: (map['type'] ?? 'payment').toString(),
+    amount: (map['amount'] as num?) ?? 0,
+    description: (map['description'] ?? 'Movimiento').toString(),
+    paymentMethod: (map['paymentMethod'] ?? '').toString(),
+  );
+}
+
+class _SectionPlaceholder extends StatelessWidget {
+  const _SectionPlaceholder({required this.title});
+  final String title;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: HomeScreen.bg,
+    appBar: AppBar(backgroundColor: HomeScreen.bg,
+      foregroundColor: Colors.white, title: Text(title)),
+    body: Center(child: Text('$title\\nEsta sección la construiremos después.',
+      textAlign: TextAlign.center,
+      style: const TextStyle(color: Colors.white, fontSize: 18))),
+  );
 }
