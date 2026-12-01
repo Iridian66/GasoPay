@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'recharge_screen.dart';
 import 'movements_screen.dart';
 import 'payment_screen.dart';
-
+import 'avisos_screen.dart';
 
 
 class HomeScreen extends StatelessWidget {
@@ -281,7 +281,8 @@ class _HomeBody extends StatelessWidget {
         children: List.generate(items.length, (i) {
           final selected = i == 0;
           return InkWell(
-            onTap: () {
+            
+onTap: () {
   if (i == 0) return;
 
   if (i == 1) {
@@ -304,6 +305,16 @@ class _HomeBody extends StatelessWidget {
     return;
   }
 
+  if (i == 3) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const AvisosScreen(),
+      ),
+    );
+    return;
+  }
+
   final label = items[i][1] as String;
 
   Navigator.push(
@@ -313,6 +324,7 @@ class _HomeBody extends StatelessWidget {
     ),
   );
 },
+
             child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Icon(items[i][0] as IconData,
