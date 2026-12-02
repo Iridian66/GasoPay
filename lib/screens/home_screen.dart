@@ -5,7 +5,7 @@ import 'recharge_screen.dart';
 import 'movements_screen.dart';
 import 'payment_screen.dart';
 import 'avisos_screen.dart';
-
+import 'ayuda_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -314,6 +314,15 @@ onTap: () {
     );
     return;
   }
+  if (i == 4) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => const AyudaScreen(),
+    ),
+  );
+  return;
+}
 
   final label = items[i][1] as String;
 
