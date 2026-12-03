@@ -6,6 +6,8 @@ import 'movements_screen.dart';
 import 'payment_screen.dart';
 import 'avisos_screen.dart';
 import 'ayuda_screen.dart';
+import 'login_screen.dart';
+import 'profile_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -82,25 +84,7 @@ class _HomeBody extends StatelessWidget {
               children: [
                 Row(children: [
                   IconButton(
-                    onPressed: () => showModalBottomSheet(
-                      context: context,
-                      backgroundColor: HomeScreen.panel,
-                      builder: (_) => SafeArea(child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ListTile(leading: const Icon(Icons.person_outline,
-                              color: HomeScreen.green),
-                            title: const Text('Mi perfil',
-                              style: TextStyle(color: Colors.white)),
-                            onTap: () => Navigator.pop(context)),
-                          ListTile(leading: const Icon(Icons.security_outlined,
-                              color: HomeScreen.green),
-                            title: const Text('Seguridad',
-                              style: TextStyle(color: Colors.white)),
-                            onTap: () => Navigator.pop(context)),
-                        ],
-                      )),
-                    ),
+                    onPressed: () => _showSideMenu(context),
                     icon: const Icon(Icons.menu, color: Colors.white, size: 30)),
                   const SizedBox(width: 10),
                   RichText(text: const TextSpan(
@@ -147,6 +131,145 @@ class _HomeBody extends StatelessWidget {
           _bottomNav(context),
         ]),
       ),
+    );
+  }
+
+  
+
+  void _showSideMenu(BuildContext context) {
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Cerrar menú',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        final width = MediaQuery.of(dialogContext).size.width * 0.82;
+
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Material(
+            color: HomeScreen.panel,
+            child: SizedBox(
+              width: width,
+              height: double.infinity,
+              child: SafeArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 25, 15, 22),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.local_gas_station,
+                              color: HomeScreen.green, size: 32),
+                          const SizedBox(width: 10),
+                          const Text('GASOPAY',
+                              style: TextStyle(color: Colors.white,
+                                  fontSize: 23, fontWeight: FontWeight.bold)),
+                          const Spacer(),
+                          IconButton(
+                            onPressed: () => Navigator.pop(dialogContext),
+                            icon: const Icon(Icons.close,
+                                color: HomeScreen.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(color: Color(0xFF26343B)),
+                    ListTile(
+                      leading: const Icon(Icons.person_outline,
+                          color: HomeScreen.green),
+                      title: const Text('Mi perfil',
+                          style: TextStyle(color: Colors.white)),
+                      trailing: const Icon(Icons.chevron_right,
+                          color: HomeScreen.muted),
+                          onTap: () {
+  Navigator.pop(dialogContext);
+
+  Future.delayed(const Duration(milliseconds: 300), () {
+    if (!context.mounted) return;
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const ProfileScreen(),
+      ),
+    );
+  });
+},
+                      
+                    ),
+                    const Spacer(),
+                    const Divider(color: Color(0xFF26343B)),
+                    ListTile(
+                      leading: const Icon(Icons.logout,
+                          color: Color(0xFFFF6B6B)),
+                      title: const Text('Cerrar sesión',
+                          style: TextStyle(color: Color(0xFFFF6B6B),
+                              fontWeight: FontWeight.w600)),
+                      onTap: () async {
+                        final confirm = await showDialog<bool>(
+                          context: dialogContext,
+                          builder: (confirmContext) => AlertDialog(
+                            backgroundColor: HomeScreen.panel,
+                            title: const Text('Cerrar sesión',
+                                style: TextStyle(color: Colors.white)),
+                            content: const Text(
+                                '¿Estás seguro de que deseas cerrar sesión?',
+                                style: TextStyle(color: HomeScreen.muted)),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.pop(confirmContext, false),
+                                child: const Text('Cancelar',
+                                    style: TextStyle(
+                                        color: HomeScreen.muted)),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.pop(confirmContext, true),
+                                child: const Text('Cerrar sesión',
+                                    style: TextStyle(
+                                        color: Color(0xFFFF6B6B))),
+                              ),
+                            ],
+                          ),
+                        );
+
+                        if (confirm != true) return;
+
+                        await FirebaseAuth.instance.signOut();
+                        if (!context.mounted) return;
+
+                        Navigator.of(dialogContext).pop();
+                        Navigator.pushAndRemoveUntil(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const LoginScreen()),
+                          (route) => false,
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 15),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(-1, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          )),
+          child: child,
+        );
+      },
     );
   }
 
@@ -382,3 +505,8 @@ class _SectionPlaceholder extends StatelessWidget {
       style: const TextStyle(color: Colors.white, fontSize: 18))),
   );
 }
+
+
+// Pantalla provisional: más adelante se personalizará con los datos del usuario.
+// Pantalla provisional: más adelante se personalizará con los datos del usuario.
+
